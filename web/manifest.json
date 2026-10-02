@@ -1,0 +1,18 @@
+{
+  "styles": [
+    {
+      "id": "starry_night",
+      "label": "Starry Night",
+      "file": "models/starry_night.onnx",
+      "thumbnail": "thumbs/starry_night.jpg",
+      "bytes": 6732530
+    },
+    {
+      "id": "wave_crop",
+      "label": "Hokusai (The Great Wave)",
+      "file": "models/wave_crop.onnx",
+      "thumbnail": "thumbs/wave_crop.jpg",
+      "bytes": 6732530
+    }
+  ]
+}
