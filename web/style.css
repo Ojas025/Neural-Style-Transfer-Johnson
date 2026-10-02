@@ -1,0 +1,641 @@
+/* Neobrutalist design system.
+ *
+ * The whole style is these tokens plus four rules: no radius, hard offset
+ * shadow, black 3px borders, press-on-hover. Colour is deliberately quiet so
+ * the stylised output is the most saturated thing on the page.
+ */
+
+/* Self-hosted so the page has no third-party origin, which matters under
+ * COEP. Both faces are SIL Open Font License 1.1. Latin subset only. */
+@font-face {
+  font-family: 'Archivo Black';
+  src: url('fonts/ArchivoBlack-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  src: url('fonts/SpaceMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  src: url('fonts/SpaceMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --nb-border: 3px;
+  --nb-ink: #000;
+  --nb-radius: 0;
+  --nb-shadow: 4px 4px 0 var(--nb-ink);
+  --nb-shadow-sm: 3px 3px 0 var(--nb-ink);
+
+  --nb-yellow: #ffdd00;
+  --nb-white: #ffffff;
+  --nb-black: #000;
+  --nb-grey: #767676;
+
+  --nb-pad: 24px;
+  --nb-gap: 32px;
+
+  --font-display: 'Archivo Black', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+/* Square corners are the style. Applied globally so nothing inherits a radius. */
+*,
+*::before,
+*::after {
+  border-radius: var(--nb-radius);
+}
+
+body {
+  margin: 0;
+  background: var(--nb-white);
+  color: var(--nb-black);
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+header,
+main,
+footer {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: var(--nb-pad);
+}
+
+/* Header: title and promise above the fold, GitHub as an icon not a label. */
+.nb-header {
+  position: relative;
+  padding-right: 60px;
+}
+
+.nb-lede {
+  font-size: 1.05rem;
+  max-width: 62ch;
+}
+
+/* The download size is disclosed up front rather than discovered mid-load.
+   Precedent: reiinakano's browser demo states it in an FAQ entry. */
+.nb-load-note {
+  border-left: var(--nb-border) solid var(--nb-ink);
+  padding-left: 14px;
+  font-size: 0.85rem;
+  max-width: 62ch;
+}
+
+/* Attribution. Deliberately kept out of the header: the page says what it
+   is first, and credits its builder once, at the bottom. */
+.nb-byline {
+  font-size: 0.85rem;
+  color: var(--nb-black);
+  max-width: 62ch;
+  margin-bottom: 0;
+}
+
+/* Section rhythm. Without a real gap the three sections read as one
+   continuous wall. NN/g asks for 24-32px around every block; a section
+   boundary needs considerably more, because the heading is what signals
+   the change and it sits flush against the content above it otherwise.
+   A rule reinforces the break on top of the whitespace. */
+main > section {
+  margin-bottom: 120px;
+  padding-bottom: 120px;
+  border-bottom: var(--nb-border) solid var(--nb-ink);
+}
+
+main > section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.nb-icon-link {
+  position: absolute;
+  top: var(--nb-pad);
+  right: var(--nb-pad);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  background: var(--nb-white);
+  color: var(--nb-black);
+  transition: transform 80ms linear, box-shadow 80ms linear;
+}
+
+@media (hover: hover) {
+  .nb-icon-link:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 1px 1px 0 var(--nb-ink);
+    background: var(--nb-yellow);
+  }
+}
+
+.nb-footer {
+  border-top: var(--nb-border) solid var(--nb-ink);
+  margin-top: var(--nb-gap);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.nb-footer .nb-icon-link {
+  position: static;
+}
+
+.nb-colophon {
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+/* Diagrams. Drawn inline rather than with Mermaid: no ML demo page uses
+   Mermaid, and hand-authored SVG keeps the visual language consistent. */
+.nb-figure {
+  margin: 28px 0 40px;
+}
+
+.nb-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--nb-border) solid var(--nb-ink);
+  background: var(--nb-white);
+  box-shadow: var(--nb-shadow);
+}
+
+.nb-figure figcaption {
+  margin-top: 12px;
+  font-size: 0.85rem;
+  max-width: 70ch;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  max-width: 256px;
+  height: auto;
+  border: var(--nb-border) solid var(--nb-ink);
+  background: var(--nb-white);
+}
+
+.nb-compare {
+  display: flex;
+  gap: var(--nb-gap);
+  flex-wrap: wrap;
+}
+
+.nb-compare figure {
+  margin: 0;
+}
+
+.nb-compare figcaption {
+  margin-top: 10px;
+  font-size: 0.8rem;
+}
+
+/* Metrics use a description list so the label/value pairing is announced. */
+.nb-metrics {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: var(--nb-pad) 0;
+  padding: 0;
+}
+
+.nb-metric {
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  background: var(--nb-white);
+  padding: 12px 16px;
+  min-width: 150px;
+  margin: 0;
+}
+
+.nb-metric-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0;
+}
+
+/* Tabular numerals so the value does not jitter as digits change. */
+.nb-metric-value {
+  font-size: 1.5rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin: 0 0 16px;
+}
+
+/* Section headings need real space above them, and a section's own padding
+   supplies the rest, so the heading sits inside a generous block rather than
+   crowding the content above it. */
+h2 {
+  margin-top: 0;
+}
+
+main > section > h2 {
+  margin-bottom: 36px;
+}
+
+h3 {
+  margin-top: 72px;
+  margin-bottom: 18px;
+}
+
+/* Header to first section, and the FAQ's own question blocks. */
+.nb-header {
+  margin-bottom: 72px;
+}
+
+#faq h3 + p {
+  margin-bottom: 0;
+}
+
+#faq h3 {
+  margin-top: 56px;
+}
+
+.nb-footer {
+  margin-top: 96px;
+}
+
+h1 {
+  font-size: clamp(2rem, 6vw, 3.5rem);
+}
+
+h2 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  margin-top: var(--nb-gap);
+}
+
+h3 {
+  font-size: 1.25rem;
+}
+
+p {
+  margin: 0 0 16px;
+}
+
+a {
+  color: var(--nb-black);
+  font-weight: 700;
+}
+
+/* Press into the surface: the signature motion. Scoped to hover-capable
+ * pointers and to :not(:focus-visible), so it cannot fight the focus ring. */
+@media (hover: hover) {
+  .nb-card:not(:focus-visible):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 1px 1px 0 var(--nb-ink);
+  }
+  .nb-card:not(:focus-visible):active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 var(--nb-ink);
+  }
+}
+
+.nb-card {
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow);
+  background: var(--nb-white);
+  padding: var(--nb-pad);
+  margin-bottom: var(--nb-gap);
+  transition: transform 80ms linear, box-shadow 80ms linear;
+}
+
+/* Inverted ring. The black shadow sits flush against the element, so a plain
+ * outline reads as noise. This keeps focus visible without leaving the visual
+ * language, and satisfies WCAG 2.4.13 Focus Appearance. */
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--nb-ink), 0 0 0 8px #ff00ff;
+}
+
+/* Yellow is reserved for the primary action and active states. */
+.nb-cta {
+  display: inline-block;
+  background: var(--nb-yellow);
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow);
+  color: var(--nb-black);
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  padding: 14px 28px;
+  cursor: pointer;
+  transition: transform 80ms linear, box-shadow 80ms linear;
+}
+
+.nb-cta:disabled {
+  background: var(--nb-white);
+  color: var(--nb-grey);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--nb-shadow-sm);
+}
+
+@media (hover: hover) {
+  .nb-cta:not(:disabled):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 1px 1px 0 var(--nb-ink);
+  }
+  .nb-cta:not(:disabled):active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 var(--nb-ink);
+  }
+}
+
+.nb-dropzone {
+  border: var(--nb-border) dashed var(--nb-ink);
+  padding: 40px var(--nb-pad);
+  text-align: center;
+  cursor: pointer;
+  background: var(--nb-white);
+}
+
+.nb-dropzone:hover,
+.nb-dropzone:focus-visible {
+  background: var(--nb-yellow);
+}
+
+.nb-dropzone.is-dragover {
+  background: var(--nb-yellow);
+}
+
+.nb-dropzone p {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--nb-black);
+}
+
+/* Style picker: chunky radio cards. The native input stays in the DOM and
+ * focusable, so keyboard and screen reader behaviour is the browser's. */
+.nb-style-list {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--nb-gap);
+}
+
+.nb-style {
+  position: relative;
+  display: block;
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  background: var(--nb-white);
+  padding: 12px;
+  cursor: pointer;
+  transition: transform 80ms linear, box-shadow 80ms linear;
+}
+
+.nb-style input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.nb-style img {
+  display: block;
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border: var(--nb-border) solid var(--nb-ink);
+}
+
+.nb-style-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  margin-top: 10px;
+}
+
+.nb-style:has(input:checked) {
+  background: var(--nb-yellow);
+  box-shadow: 1px 1px 0 var(--nb-ink);
+  transform: translate(2px, 2px);
+}
+
+/* The visually hidden radio still needs a visible focus indicator. */
+.nb-style:has(input:focus-visible) {
+  box-shadow: 0 0 0 4px var(--nb-ink), 0 0 0 8px #ff00ff;
+}
+
+/* Progress: three labelled stages. Stage three is compute, never a
+ * percentage, so it is styled to read as indeterminate. */
+.nb-progress {
+  margin: var(--nb-pad) 0;
+}
+
+.nb-progress-stage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.nb-progress-bar {
+  flex: 1;
+  height: 18px;
+  border: var(--nb-border) solid var(--nb-ink);
+  background: var(--nb-white);
+  overflow: hidden;
+}
+
+.nb-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--nb-yellow);
+}
+
+.nb-progress-fill.is-indeterminate {
+  width: 35%;
+  animation: nb-slide 900ms steps(3, end) infinite;
+}
+
+@keyframes nb-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .nb-progress-fill.is-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+  .nb-card:hover,
+  .nb-card:active,
+  .nb-cta:hover,
+  .nb-cta:active,
+  .nb-style:hover {
+    transform: none;
+  }
+}
+
+/* Windows High Contrast drops box-shadow entirely, which would erase the
+ * visual language. Restore borders so controls stay visible. */
+@media (forced-colors: active) {
+  .nb-card,
+  .nb-cta,
+  .nb-metric,
+  .nb-style,
+  .nb-dropzone,
+  .nb-error,
+  .nb-progress-bar,
+  canvas,
+  th,
+  td {
+    border: 2px solid ButtonText;
+    box-shadow: none;
+  }
+  .nb-cta,
+  .nb-progress-fill {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.nb-error {
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow);
+  background: var(--nb-yellow);
+  padding: 16px var(--nb-pad);
+  margin-bottom: var(--nb-gap);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: var(--nb-gap);
+}
+
+caption {
+  text-align: left;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  padding-bottom: 8px;
+}
+
+th,
+td {
+  border: var(--nb-border) solid var(--nb-ink);
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.9rem;
+}
+
+th {
+  background: var(--nb-black);
+  color: var(--nb-white);
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 0.8rem;
+}
+
+code {
+  font-family: var(--font-mono);
+  background: #f0f0f0;
+  padding: 1px 4px;
+}
+
+pre {
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  background: var(--nb-white);
+  padding: var(--nb-pad);
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+/* Progress byte counts are shown, not just announced. An unlabelled bar reads
+ * as a broken download, which is the thing the three stages exist to avoid. */
+.nb-progress-text {
+  min-width: 9ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-style-error {
+  display: block;
+  margin-top: 10px;
+  max-width: 150px;
+  font-size: 0.7rem;
+  color: var(--nb-black);
+  background: var(--nb-yellow);
+  border: var(--nb-border) solid var(--nb-ink);
+  padding: 6px;
+}
+
+.nb-crop-report {
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  background: var(--nb-white);
+  padding: 12px 16px;
+  font-size: 0.85rem;
+}
+
+.nb-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.nb-skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.nb-skip:focus {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 10;
+  background: var(--nb-yellow);
+  border: var(--nb-border) solid var(--nb-ink);
+  padding: 10px 16px;
+}

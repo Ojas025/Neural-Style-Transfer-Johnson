@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Style Transfer</title>
+<meta name="description" content="Neural style transfer, implemented from scratch in PyTorch.">
+<meta name="author" content="Ojas Deshpande">
+<link rel="preload" href="fonts/ArchivoBlack-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/SpaceMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="nb-skip" href="#demo">Skip to the demo</a>
+
+<header class="nb-header">
+  <h1>Neural Style Transfer</h1>
+  <p class="nb-lede">Drop in a photo, pick a style, get it back painted.</p>
+  <p class="nb-load-note">First run downloads about <strong>14&nbsp;MB</strong> of
+  runtime plus <strong>6.7&nbsp;MB</strong> per style, then caches it.</p>
+</header>
+
+<main>
+
+<!-- ============================ 1. THE DEMO ============================ -->
+<section id="demo" aria-labelledby="demo-heading">
+  <h2 id="demo-heading" class="nb-visually-hidden">Try it</h2>
+
+  <div id="error-panel" class="nb-error" role="alert" hidden></div>
+
+  <div class="nb-card">
+    <div id="dropzone" class="nb-dropzone" aria-describedby="crop-note">
+      <strong>Drop an image here</strong>
+      <p id="crop-note">JPEG, PNG or WebP. Cropped to a square of
+      256&times;256 before processing, so a landscape photo loses its edges.
+      That is how the model was trained.</p>
+    </div>
+    <input id="file-input" type="file"
+           accept="image/jpeg,image/png,image/webp"
+           class="nb-visually-hidden">
+    <p><label class="nb-cta" for="file-input">Choose an image</label></p>
+  </div>
+
+  <fieldset class="nb-style-list" id="style-list">
+    <legend class="nb-visually-hidden">Choose a style</legend>
+  </fieldset>
+
+  <div class="nb-card" id="result-panel" hidden>
+    <p id="crop-report" class="nb-crop-report" hidden></p>
+
+    <div class="nb-compare">
+      <figure>
+        <canvas id="input-canvas" width="256" height="256"></canvas>
+        <figcaption>Input, cropped to 256&times;256</figcaption>
+      </figure>
+      <figure>
+        <canvas id="result-canvas" width="256" height="256"></canvas>
+        <figcaption>Stylized</figcaption>
+      </figure>
+    </div>
+
+    <div class="nb-progress" id="progress" hidden>
+      <div class="nb-progress-stage" data-stage="runtime">
+        <span>Runtime</span>
+        <span class="nb-progress-bar"><span class="nb-progress-fill"></span></span>
+        <span class="nb-progress-text"></span>
+      </div>
+      <div class="nb-progress-stage" data-stage="weights">
+        <span>Weights</span>
+        <span class="nb-progress-bar"><span class="nb-progress-fill"></span></span>
+        <span class="nb-progress-text"></span>
+      </div>
+      <div class="nb-progress-stage" data-stage="inference">
+        <span>Stylizing</span>
+        <span class="nb-progress-bar"><span class="nb-progress-fill is-indeterminate"></span></span>
+      </div>
+    </div>
+
+    <dl class="nb-metrics">
+      <div class="nb-metric">
+        <dt class="nb-metric-label">Inference</dt>
+        <dd class="nb-metric-value" id="metric-latency">-</dd>
+      </div>
+      <div class="nb-metric">
+        <dt class="nb-metric-label">Threads</dt>
+        <dd class="nb-metric-value" id="metric-threads">-</dd>
+      </div>
+      <div class="nb-metric">
+        <dt class="nb-metric-label">Downloaded</dt>
+        <dd class="nb-metric-value" id="metric-bytes">-</dd>
+      </div>
+    </dl>
+
+    <p><button id="download-btn" class="nb-cta" type="button">Download PNG</button></p>
+  </div>
+</section>
+
+<!-- ======================= 2. HOW IT WORKS ============================ -->
+<section id="how" aria-labelledby="how-heading">
+  <h2 id="how-heading">How it works</h2>
+
+  <p class="nb-lede">The network was trained once, per style, against three
+  losses measured through a frozen VGG16. At inference there is no optimisation
+  left: one forward pass, done.</p>
+
+  <figure class="nb-figure">
+    <svg class="nb-diagram" viewBox="0 0 640 300" role="img"
+         aria-labelledby="d1-title d1-desc">
+      <title id="d1-title">Training once, then one forward pass per image</title>
+      <desc id="d1-desc">A training phase on the left takes many content images
+      and one style image, passes both through a frozen VGG16 to compute content,
+      style and total variation losses, and updates the transformation network.
+      The inference phase on the right takes a single new image straight through
+      that trained network to a styled result, with no losses and no optimisation.</desc>
+
+      <!-- panels -->
+      <rect x="4" y="4" width="316" height="292" fill="#fdfd96" stroke="#000" stroke-width="3"/>
+      <rect x="324" y="4" width="312" height="292" fill="#fff" stroke="#000" stroke-width="3"/>
+
+      <text x="162" y="30" text-anchor="middle" font-family="Archivo Black, sans-serif"
+            font-size="15" fill="#000">TRAIN ONCE</text>
+      <text x="480" y="30" text-anchor="middle" font-family="Archivo Black, sans-serif"
+            font-size="15" fill="#000">EVERY IMAGE</text>
+
+      <!-- left: style image + many contents -->
+      <rect x="24" y="52" width="120" height="40" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="84" y="77" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">style image</text>
+
+      <rect x="24" y="112" width="120" height="40" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="84" y="137" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">content images</text>
+
+      <!-- VGG16 frozen -->
+      <rect x="180" y="82" width="120" height="40" fill="#000"/>
+      <text x="240" y="100" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#fff">VGG16</text>
+      <text x="240" y="114" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="10" fill="#fff">frozen</text>
+
+      <!-- three losses -->
+      <rect x="24" y="182" width="80" height="34" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="64" y="204" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">content</text>
+      <rect x="112" y="182" width="80" height="34" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="152" y="204" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">style</text>
+      <rect x="200" y="182" width="100" height="34" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="250" y="204" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">total var.</text>
+
+      <rect x="24" y="240" width="276" height="38" fill="#000"/>
+      <text x="162" y="264" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#fff">sum of losses updates weights</text>
+
+      <!-- arrows left -->
+      <path d="M144 72 H170 V92 H178" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M144 132 H162 V112 H178" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M240 122 V156 H64 V180" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M240 122 V156 H152 V180" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M240 122 V156 H250 V180" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M64 218 V238" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M152 218 V238" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M250 218 V238" fill="none" stroke="#000" stroke-width="3"/>
+
+      <!-- right: inference -->
+      <rect x="344" y="86" width="110" height="40" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="399" y="111" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">your photo</text>
+
+      <rect x="486" y="86" width="130" height="40" fill="#000"/>
+      <text x="551" y="104" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#fff">style network</text>
+      <text x="551" y="118" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="10" fill="#fff">1.68M params</text>
+
+      <rect x="486" y="176" width="130" height="40" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="551" y="201" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">styled result</text>
+
+      <path d="M454 106 H478" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M551 126 V168" fill="none" stroke="#000" stroke-width="3"/>
+
+      <text x="480" y="256" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">no losses</text>
+      <text x="480" y="274" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">no optimisation</text>
+      <text x="480" y="292" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">one forward pass</text>
+    </svg>
+    <figcaption>Training is expensive and happens once. Inference is a single
+    forward pass, which is why this runs at interactive speed.</figcaption>
+  </figure>
+
+  <h3>What each layer does</h3>
+
+  <p>Two stride-2 convolutions compress the image into a 128-channel feature
+  map at 64&times;64. Five residual blocks refine it there. Two upsampling
+  convolutions bring it back to full resolution, and a final convolution maps it
+  to three channels. Every stage is convolutional, so the same weights run at
+  any input size.</p>
+
+  <figure class="nb-figure">
+    <svg class="nb-diagram" viewBox="0 0 660 470" role="img"
+         aria-labelledby="d2-title d2-desc">
+      <title id="d2-title">The style network layer by layer</title>
+      <desc id="d2-desc">The encoder takes a 3 by 256 by 256 image through a 9 by
+      9 convolution to 32 channels at full resolution, then two stride-2
+      convolutions to 64 channels at 128 by 128 and 128 channels at 64 by 64.
+      Five residual blocks operate at 128 by 64 by 64. The decoder upsamples back
+      to 32 channels at 256 by 256 and a final 9 by 9 convolution produces 3
+      channels at 256 by 256, the same size as the input.</desc>
+
+      <!-- encoder -->
+      <rect x="4" y="4" width="312" height="250" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="160" y="28" text-anchor="middle" font-family="Archivo Black, sans-serif"
+            font-size="14" fill="#000">ENCODER</text>
+
+      <rect x="40" y="46" width="240" height="38" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="160" y="70" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">input  3 x 256 x 256</text>
+
+      <path d="M160 86 V104" stroke="#000" stroke-width="3" marker-end="url(#arrow)"/>
+      <text x="166" y="100" font-family="Space Mono, monospace" font-size="10" fill="#000">conv 9x9, 32ch</text>
+
+      <rect x="40" y="106" width="240" height="38" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="160" y="130" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">32 x 256 x 256</text>
+
+      <path d="M160 146 V164" stroke="#000" stroke-width="3" marker-end="url(#arrow)"/>
+      <text x="166" y="160" font-family="Space Mono, monospace" font-size="10" fill="#000">conv 3x3 /2, 64ch</text>
+
+      <rect x="40" y="166" width="240" height="38" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="160" y="190" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">64 x 128 x 128</text>
+
+      <path d="M160 206 V224" stroke="#000" stroke-width="3" marker-end="url(#arrow)"/>
+      <text x="166" y="220" font-family="Space Mono, monospace" font-size="10" fill="#000">conv 3x3 /2, 128ch</text>
+
+      <rect x="40" y="226" width="240" height="20" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="160" y="241" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">128 x 64 x 64</text>
+
+      <!-- bottleneck -->
+      <rect x="324" y="4" width="332" height="250" fill="#fdfd96" stroke="#000" stroke-width="3"/>
+      <text x="490" y="28" text-anchor="middle" font-family="Archivo Black, sans-serif"
+            font-size="14" fill="#000">RESIDUAL BLOCKS</text>
+
+      <rect x="360" y="60" width="260" height="60" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="490" y="84" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="13" fill="#000">5 x residual, 128ch</text>
+      <text x="490" y="104" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">128 x 64 x 64</text>
+
+      <text x="490" y="152" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">shape is preserved</text>
+      <text x="490" y="170" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">where the style is</text>
+      <text x="490" y="188" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">is actually learned</text>
+
+      <!-- decoder -->
+      <rect x="4" y="262" width="652" height="204" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="330" y="286" text-anchor="middle" font-family="Archivo Black, sans-serif"
+            font-size="14" fill="#000">DECODER</text>
+
+      <rect x="30" y="300" width="600" height="36" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="330" y="323" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">upsample x2 + conv 3x3, 64ch  -&gt;  64 x 128 x 128</text>
+
+      <path d="M330 338 V352" stroke="#000" stroke-width="3" marker-end="url(#arrow)"/>
+
+      <rect x="30" y="354" width="600" height="36" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="330" y="377" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">upsample x2 + conv 3x3, 32ch  -&gt;  32 x 256 x 256</text>
+
+      <path d="M330 392 V406" stroke="#000" stroke-width="3" marker-end="url(#arrow)"/>
+
+      <rect x="30" y="408" width="600" height="36" fill="#000"/>
+      <text x="330" y="431" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#fff">conv 9x9, 3ch  -&gt;  3 x 256 x 256  (styled image)</text>
+
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5"
+                markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#000"/>
+        </marker>
+      </defs>
+    </svg>
+    <figcaption>The bottleneck is where the style lives. Output resolution
+    always matches input resolution.</figcaption>
+  </figure>
+
+  <h3>Where the style comes from</h3>
+
+  <p>During training the styled output and the style image both pass through a
+  VGG16 that is never updated. The style loss compares the Gram matrices of
+  their feature maps at four depths. A Gram matrix holds the correlation between
+  feature channels, which captures texture without caring where it appears. That
+  is why the result looks painted with the style's brushwork rather than with the
+  style's objects.</p>
+
+  <figure class="nb-figure">
+    <svg class="nb-diagram" viewBox="0 0 640 250" role="img"
+         aria-labelledby="d3-title d3-desc">
+      <title id="d3-title">How style is measured</title>
+      <desc id="d3-desc">Your photo passes through the style network and then
+      through a frozen VGG16. A separate style image passes through the same
+      frozen VGG16. The Gram matrices of both are compared at four depths,
+      relu1_2, relu2_2, relu3_3 and relu4_3, weighted so deeper layers count
+      more, producing the style loss. The network is never told what the style
+      image depicts.</desc>
+
+      <rect x="24" y="40" width="120" height="44" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="84" y="67" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">your photo</text>
+
+      <rect x="24" y="166" width="120" height="44" fill="#fdfd96" stroke="#000" stroke-width="3"/>
+      <text x="84" y="193" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="12" fill="#000">style image</text>
+
+      <rect x="188" y="103" width="120" height="44" fill="#000"/>
+      <text x="248" y="122" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#fff">VGG16</text>
+      <text x="248" y="137" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="10" fill="#fff">frozen</text>
+
+      <path d="M144 62 H168 V118 H186" fill="none" stroke="#000" stroke-width="3"/>
+      <path d="M144 188 H168 V132 H186" fill="none" stroke="#000" stroke-width="3"/>
+
+      <rect x="352" y="103" width="132" height="44" fill="#fff" stroke="#000" stroke-width="3"/>
+      <text x="418" y="122" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="11" fill="#000">Gram matrix</text>
+      <text x="418" y="137" text-anchor="middle" font-family="Space Mono, monospace"
+            font-size="10" fill="#000">per layer</text>
+
+      <path d="M308 125 H350" fill="none" stroke="#000" stroke-width="3"/>
+
+      <text x="508" y="66" font-family="Space Mono, monospace" font-size="11" fill="#000">relu1_2  x0.5</text>
+      <text x="508" y="90" font-family="Space Mono, monospace" font-size="11" fill="#000">relu2_2  x1.0</text>
+      <text x="508" y="114" font-family="Space Mono, monospace" font-size="11" fill="#000">relu3_3  x2.0</text>
+      <text x="508" y="138" font-family="Space Mono, monospace" font-size="11" fill="#000">relu4_3  x4.0</text>
+
+      <path d="M484 105 H496 V66 H506" fill="none" stroke="#000" stroke-width="2"/>
+      <path d="M484 112 H500 V90 H506" fill="none" stroke="#000" stroke-width="2"/>
+      <path d="M484 125 H506" fill="none" stroke="#000" stroke-width="2"/>
+      <path d="M484 132 H500 V138 H506" fill="none" stroke="#000" stroke-width="2"/>
+
+      <text x="508" y="186" font-family="Space Mono, monospace" font-size="12" fill="#000">deeper layers</text>
+      <text x="508" y="204" font-family="Space Mono, monospace" font-size="12" fill="#000">count more</text>
+      <text x="508" y="228" font-family="Space Mono, monospace" font-size="11" fill="#000">= style loss</text>
+    </svg>
+    <figcaption>The network is never told what the style image shows. It only
+    matches feature correlations, so the objects in your photo survive and the
+    brushwork comes across.</figcaption>
+  </figure>
+
+  <h3>One model per style</h3>
+
+  <p>Style is baked into the weights, which is why picking a style loads a
+  different 6.7&nbsp;MB file. That is the main limitation of this approach:
+  a new style means retraining, roughly two epochs over MS-COCO. There is no
+  single network here that takes an arbitrary style reference at runtime.</p>
+</section>
+
+<!-- ========================= 3. FAQ / CITE =========================== -->
+<section id="faq" aria-labelledby="faq-heading">
+  <h2 id="faq-heading">Questions</h2>
+
+  <h3>Is my photo uploaded anywhere?</h3>
+  <p>No. Decoding, the forward pass and encoding all happen in your browser. The
+  only network requests this page makes are for its own stylesheet, the model
+  weights, and ONNX Runtime Web. You can confirm that by opening the network
+  tab: your image never appears in a request.</p>
+
+  <h3>How long does it take?</h3>
+  <p>Around 535&nbsp;ms per image in a single browser thread, measured on this
+  page's metrics readout. Deployed with cross-origin isolation enabled, ONNX
+  Runtime uses four threads and the same work drops to roughly 170&nbsp;ms. On a
+  CUDA GPU through PyTorch the same network takes about 10&nbsp;ms.</p>
+
+  <h3>Why doesn't it look exactly like the paper's figures?</h3>
+  <p>Two deliberate differences. The paper ends its output with a scaled
+  <code>tanh</code>; these weights emit ImageNet-normalised values in the range
+  -3.9 to +3.5, so <code>tanh</code> would clamp real output and visibly degrade
+  both styles, and it is left out. And upsampling plus a convolution is used
+  instead of transposed convolution, which avoids checkerboard artifacts. The
+  weights also use instance normalisation, an improvement over the batch
+  normalisation in the original work.</p>
+
+  <h3>What are the two styles trained on?</h3>
+  <p>Starry Night by Van Gogh and The Great Wave off Kanagawa by Hokusai, each
+  trained on MS-COCO images at 256&times;256. The Great Wave checkpoint is an
+  early one and is visibly less settled than the Starry Night result.</p>
+
+  <h3>Who built this?</h3>
+  <p>Built by <strong>Ojas Deshpande</strong> from scratch in PyTorch, after
+  Johnson, Alahi and Fei-Fei's 2016 paper
+  <em>Perceptual Losses for Real-Time Style Transfer and Super-Resolution</em>
+  (<a href="https://arxiv.org/abs/1603.08155">arxiv.org/abs/1603.08155</a>).</p>
+</section>
+
+</main>
+
+<footer class="nb-footer">
+  <a class="nb-icon-link" href="https://github.com/Ojas025/Neural-Style-Transfer-Johnson"
+     aria-label="Source code on GitHub">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.5 4.7 18.5 5 18.5 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z"/>
+    </svg>
+  </a>
+  <p class="nb-colophon">~ Ojas Deshpande</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
