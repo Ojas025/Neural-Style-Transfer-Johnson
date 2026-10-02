@@ -2,4 +2,9 @@ torch
 torchvision
 numpy
 Pillow
-streamlit
+
+# Export and verification only. The web page in web/ needs neither.
+onnx
+onnxruntime
+onnxscript
+pytest

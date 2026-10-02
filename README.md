@@ -34,6 +34,34 @@ included as-is rather than cherry-picked.
 
 ---
 
+## Demo
+
+Runs entirely in the browser via ONNX Runtime Web. No backend and no upload:
+the model is fetched and inference happens on your own machine.
+
+Source lives in [`web/`](./web). To run it locally:
+
+```bash
+python scripts/serve.py
+```
+
+Use this rather than `python -m http.server`. The stdlib server sends
+`Last-Modified` with no `Cache-Control`, which lets the browser assign a
+heuristic freshness window of roughly 10% of the file's age (RFC 9111 §4.2.2).
+That window widens as the file ages, so stylesheet edits appear to stop
+applying after a while. This server sends `Cache-Control: no-cache`, which
+keeps responses cached but forces revalidation, so edits always show and
+unchanged files still return `304`.
+
+Cross-origin isolation enables multi-threaded inference, roughly 170 ms instead
+of 540 ms at 256x256. `localhost` is a secure context but `python -m http.server`
+does not send the required headers, so you will see single-threaded numbers
+locally. Deployed on a host that honours [`web/_headers`](./web/_headers), such as
+Cloudflare Pages, the page becomes cross-origin isolated and uses four threads.
+The metrics row reports the thread count actually in use.
+
+---
+
 ## Why this approach
 
 Classic style transfer (Gatys et al.) optimizes a single image against
