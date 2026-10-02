@@ -2,3 +2,8 @@ venv
 __pycache__/
 *.py[cod]
 devdocs/
+.superpowers/
+.venv/
+.pytest_cache/
+.playwright-mcp/
+docs/
