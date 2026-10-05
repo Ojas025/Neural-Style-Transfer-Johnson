@@ -122,13 +122,52 @@ def test_every_diagram_is_accessible(html: str) -> None:
 
 def test_tensor_shapes_are_visible_text(html: str) -> None:
     """CNN Explorer annotates shapes inline: Input (5,5) Output (4,4)."""
-    assert "256" in html, "the 256x256 working resolution should be stated on the page"
     # Shapes must be visible copy, not trapped in a code block.
     text = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.S)
     text = re.sub(r"<[^>]+>", " ", text)
     assert re.search(r"\b256\b", text), (
         "tensor shapes should be readable prose on the page, not markup-only"
     )
+
+
+def test_the_512_running_size_is_stated_and_not_hidden(html: str) -> None:
+    """The page must not claim 256 while running 512.
+
+    The demo runs inference at 512x512 even though the weights were trained at
+    256x256. That is a deliberate, measured choice, so it belongs in the copy.
+    A visitor comparing the FAQ against the exported figure should not find the
+    page quietly disagreeing with itself.
+    """
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.S)
+    text = re.sub(r"<[^>]+>", " ", text)
+
+    assert re.search(r"\b512\b", text), (
+        "the 512x512 inference size should be stated on the page, since it "
+        "differs from the 256x256 training size and costs real time"
+    )
+    assert "256" in text, (
+        "the 256x256 training size still belongs in the copy, so the difference "
+        "between how the model was trained and how the demo runs is legible"
+    )
+
+
+def test_canvases_are_sized_for_the_inference_resolution(html: str) -> None:
+    """The canvases must be able to hold a 512x512 result.
+
+    A 256x256 canvas attribute silently letterboxes or scales the result down
+    when the model returns 512, which is the resolution complaint repeating
+    itself in the display path.
+    """
+    for canvas_id in ("input-canvas", "result-canvas"):
+        match = re.search(
+            rf'<canvas id="{canvas_id}" width="(\d+)" height="(\d+)"', html
+        )
+        assert match, f"#{canvas_id} not found with explicit dimensions"
+        width, height = int(match.group(1)), int(match.group(2))
+        assert (width, height) == (512, 512), (
+            f"#{canvas_id} is {width}x{height}, expected 512x512 to match the "
+            f"inference resolution"
+        )
 
 
 # --- content the research says real pages carry ------------------------------

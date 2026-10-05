@@ -32,14 +32,21 @@
   <div class="nb-card">
     <div id="dropzone" class="nb-dropzone" aria-describedby="crop-note">
       <strong>Drop an image here</strong>
-      <p id="crop-note">JPEG, PNG or WebP. Cropped to a square of
-      256&times;256 before processing, so a landscape photo loses its edges.
-      That is how the model was trained.</p>
+      <p id="crop-note">Any image your browser can open. Cropped to a centred
+      square before processing, so a landscape photo loses its edges. That is
+      how the model was trained.</p>
     </div>
-    <input id="file-input" type="file"
-           accept="image/jpeg,image/png,image/webp"
-           class="nb-visually-hidden">
-    <p><label class="nb-cta" for="file-input">Choose an image</label></p>
+    <p class="nb-file-row">
+      <!-- One visible control, not a styled label plus a separate hidden input.
+           Two buttons that both open the same picker read as two different
+           actions, and the label version was the one that looked like the
+           affordance while the input behind it did the work. -->
+      <label class="nb-visually-hidden" for="file-input">Choose an image</label>
+      <input id="file-input" type="file"
+             accept="image/*"
+             aria-describedby="crop-note">
+      <span id="file-name" class="nb-file-name"></span>
+    </p>
   </div>
 
   <fieldset class="nb-style-list" id="style-list">
@@ -51,12 +58,12 @@
 
     <div class="nb-compare">
       <figure>
-        <canvas id="input-canvas" width="256" height="256"></canvas>
-        <figcaption>Input, cropped to 256&times;256</figcaption>
+        <canvas id="input-canvas" width="512" height="512"></canvas>
+        <figcaption>Input, centre-cropped</figcaption>
       </figure>
       <figure>
-        <canvas id="result-canvas" width="256" height="256"></canvas>
-        <figcaption>Stylized</figcaption>
+        <canvas id="result-canvas" width="512" height="512"></canvas>
+        <figcaption>Stylized at 512&times;512</figcaption>
       </figure>
     </div>
 
@@ -196,10 +203,11 @@
   <h3>What each layer does</h3>
 
   <p>Two stride-2 convolutions compress the image into a 128-channel feature
-  map at 64&times;64. Five residual blocks refine it there. Two upsampling
-  convolutions bring it back to full resolution, and a final convolution maps it
-  to three channels. Every stage is convolutional, so the same weights run at
-  any input size.</p>
+  map at a quarter of the width and height. Five residual blocks refine it
+  there. Two upsampling convolutions bring it back to full resolution, and a
+  final convolution maps it to three channels. Every stage is convolutional,
+  so the same weights run at any input size; the shapes below are drawn at the
+  256&times;256 the network was trained on.</p>
 
   <figure class="nb-figure">
     <svg class="nb-diagram" viewBox="0 0 660 470" role="img"
@@ -375,10 +383,14 @@
   tab: your image never appears in a request.</p>
 
   <h3>How long does it take?</h3>
-  <p>Around 535&nbsp;ms per image in a single browser thread, measured on this
-  page's metrics readout. Deployed with cross-origin isolation enabled, ONNX
-  Runtime uses four threads and the same work drops to roughly 170&nbsp;ms. On a
-  CUDA GPU through PyTorch the same network takes about 10&nbsp;ms.</p>
+  <p>At the 512&times;512 this page runs, about 2.0&nbsp;s in a single browser
+  thread and 0.59&nbsp;s once cross-origin isolation lets ONNX Runtime use four
+  threads. Both are medians of five runs, and the readout under the result shows
+  what your own machine actually did. Served locally without those headers the
+  runtime is stuck on one thread, which is why opening the folder directly or
+  through a plain static server feels slower than the deployed page. The same
+  network through PyTorch takes about 0.25&nbsp;s on four CPU threads, and
+  10&nbsp;ms on a CUDA GPU.</p>
 
   <h3>Why doesn't it look exactly like the paper's figures?</h3>
   <p>Two deliberate differences. The paper ends its output with a scaled
@@ -393,6 +405,14 @@
   <p>Starry Night by Van Gogh and The Great Wave off Kanagawa by Hokusai, each
   trained on MS-COCO images at 256&times;256. The Great Wave checkpoint is an
   early one and is visibly less settled than the Starry Night result.</p>
+
+  <h3>Why is the output 512&times;512 if the model was trained at 256?</h3>
+  <p>Every layer is convolutional, so the same weights run at any input size,
+  and this one runs at 512. That is not only more pixels: the style was learned
+  at a particular spatial scale, and at 256 it has to express itself in finer,
+  busier marks. At 512 the strokes are broader and read closer to the
+  reference. The cost is time, and it is a straight trade, measured at about
+  2.0s single-threaded in a browser and 0.59s with four threads.</p>
 
   <h3>Who built this?</h3>
   <p>Built by <strong>Ojas Deshpande</strong> from scratch in PyTorch, after
@@ -412,6 +432,40 @@
   </a>
   <p class="nb-colophon">~ Ojas Deshpande</p>
 </footer>
+
+<!--
+  Classic script, deliberately not type="module".
+
+  A module script cannot load over file:// (Chromium rejects it as a cross
+  origin request from a null origin), so opening this file straight off disk
+  leaves the page with no handlers at all: the file input still opens a picker,
+  because <label for> is native behaviour, and the chosen file then vanishes
+  into a change event nothing is listening for. The page looked broken with no
+  error anywhere.
+
+  This is not a module, so it runs in exactly the case it needs to report, and
+  it replaces the input with an explanation instead of letting the user keep
+  clicking a control that cannot work.
+-->
+<script>
+  if (location.protocol === 'file:') {
+    document.addEventListener('DOMContentLoaded', function () {
+      var panel = document.getElementById('error-panel');
+      if (!panel) return;
+      panel.hidden = false;
+      panel.textContent =
+        'This page needs to be served over http, not opened as a file. ' +
+        'Browsers block JavaScript modules on file://, so nothing on this page ' +
+        'is running. From the repository root run: python scripts/serve.py';
+      var input = document.getElementById('file-input');
+      var label = document.querySelector('label[for="file-input"]');
+      if (input) input.disabled = true;
+      if (label) label.setAttribute('aria-disabled', 'true');
+      var dropzone = document.getElementById('dropzone');
+      if (dropzone) dropzone.setAttribute('aria-disabled', 'true');
+    });
+  }
+</script>
 
 <script type="module" src="app.js"></script>
 </body>

@@ -367,6 +367,89 @@ a {
   }
 }
 
+/*
+ * The file input is a real, visible control rather than a visually hidden one
+ * with a <label for> styled to look like a button.
+ *
+ * Two reasons, both from things that actually went wrong:
+ *
+ * A hidden input depends on label/control association, so the affordance is a
+ * separate element that has to keep pointing at the right id. When the label
+ * and input drifted apart the page still rendered a convincing button that
+ * opened nothing.
+ *
+ * And when app.js could not run at all, a hidden input gave the user no way to
+ * tell. The visible control, plus the filename readout beside it, makes the
+ * state of the control observable without running any script.
+ */
+#file-input {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--nb-black);
+  max-width: 100%;
+  cursor: pointer;
+  /* The native widget brings its own border and padding; the button beside it
+     carries the neobrutalist styling, so this one stays quiet and functional. */
+  background: var(--nb-white);
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow-sm);
+  padding: 10px 12px;
+}
+
+/* No `content` here: Chromium does not honour it on ::file-selector-button, so
+   the button keeps the browser's own "Choose File" text in every engine. The
+   visible wording comes from the label beside it instead, which is real text. */
+#file-input::file-selector-button {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  color: var(--nb-black);
+  background: var(--nb-yellow);
+  border: var(--nb-border) solid var(--nb-ink);
+  box-shadow: var(--nb-shadow);
+  padding: 14px 28px;
+  margin-right: 12px;
+  cursor: pointer;
+}
+
+#file-input::file-selector-button:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 1px 1px 0 var(--nb-ink);
+}
+
+#file-input:hover {
+  box-shadow: 1px 1px 0 var(--nb-ink);
+}
+
+#file-input:focus-visible {
+  outline: 3px solid var(--nb-ink);
+  outline-offset: 3px;
+}
+
+#file-input:disabled {
+  cursor: not-allowed;
+  color: var(--nb-grey);
+  background: var(--nb-white);
+}
+
+.nb-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: var(--nb-pad) 0 0;
+}
+
+/* Echoes the chosen filename so the control's state is visible at a glance.
+   Populated by app.js, which is the only thing that knows the file changed. */
+.nb-file-name {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--nb-grey);
+  word-break: break-all;
+  min-width: 0;
+}
+
 .nb-dropzone {
   border: var(--nb-border) dashed var(--nb-ink);
   padding: 40px var(--nb-pad);

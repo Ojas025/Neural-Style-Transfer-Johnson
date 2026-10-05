@@ -8,9 +8,47 @@
 export const IMAGENET_MEAN = [0.485, 0.456, 0.406];
 export const IMAGENET_STD = [0.229, 0.224, 0.225];
 
-export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+// There is deliberately no list of accepted file types.
+//
+// An earlier version gated on `file.type` against exactly
+// ['image/jpeg', 'image/png', 'image/webp']. Measured in Chromium, that refused
+// AVIF, BMP, GIF and ICO, each of which createImageBitmap decodes to a correct
+// ImageBitmap without complaint, and it also refused a valid JPEG that the OS
+// reported as type "" because the file had no extension.
+//
+// `file.type` comes from the extension or an OS database, never from the bytes,
+// so it is not evidence about decodability. The decoder is the only authority,
+// and its failure is already reported honestly below.
 
 export class PreprocessError extends Error {}
+
+/**
+ * Explain a decode failure in terms the user can act on.
+ *
+ * This is the only place a file gets refused, so it has to carry the whole
+ * explanation. It names the reported type when there is one because the two
+ * common causes look identical from inside the page: a format this browser
+ * cannot decode (HEIC from an iPhone camera, TIFF from a scanner) and a file
+ * that is not really an image. The type is a hint about which it is, even
+ * though it was never trustworthy enough to decide on.
+ */
+function decodeFailureMessage(file) {
+  const reported = file && file.type ? file.type : null;
+  const name = file && file.name ? file.name : null;
+  const subject = name ? `"${name}"` : 'That file';
+
+  if (!reported) {
+    return (
+      `${subject} could not be decoded. It may be damaged, or it may be an ` +
+      `image format this browser does not read.`
+    );
+  }
+  return (
+    `${subject} could not be decoded; the browser reports it as ${reported}. ` +
+    `Browsers read JPEG, PNG, WebP, GIF, AVIF, BMP and ICO. Formats such as ` +
+    `HEIC and TIFF usually need to be converted first.`
+  );
+}
 
 /**
  * The square crop applied to a source image, reported rather than hidden.
@@ -47,12 +85,6 @@ export function cropGeometry(sourceWidth, sourceHeight, imageSize = 256) {
  * behaviour and the difference is documented rather than papered over.
  */
 export async function fileToBitmap(file, imageSize = 256, decodedBitmap = null) {
-  if (!ACCEPTED_TYPES.includes(file.type)) {
-    throw new PreprocessError(
-      `Unsupported file type "${file.type || 'unknown'}". Accepted: JPEG, PNG, WebP.`,
-    );
-  }
-
   // Decoded once. The caller may pass an already-decoded bitmap to avoid
   // decoding a large file twice; an 8000x6000 decode is not cheap.
   let decoded = decodedBitmap;
@@ -60,7 +92,7 @@ export async function fileToBitmap(file, imageSize = 256, decodedBitmap = null) 
     try {
       decoded = await createImageBitmap(file);
     } catch (error) {
-      throw new PreprocessError('That file could not be decoded as an image.');
+      throw new PreprocessError(decodeFailureMessage(file));
     }
   }
 
@@ -140,18 +172,12 @@ export function rgbaToNchw(rgba, width, height) {
  * pre-crop dimensions so it can report how much of the original was discarded.
  */
 export async function fileToTensor(file, ort, imageSize = 256) {
-  if (!ACCEPTED_TYPES.includes(file.type)) {
-    throw new PreprocessError(
-      `Unsupported file type "${file.type || 'unknown'}". Accepted: JPEG, PNG, WebP.`,
-    );
-  }
-
   // Decode once, report the pre-crop size, then crop and scale from it.
   let decoded;
   try {
     decoded = await createImageBitmap(file);
   } catch (error) {
-    throw new PreprocessError('That file could not be decoded as an image.');
+    throw new PreprocessError(decodeFailureMessage(file));
   }
 
   const sourceSize = { width: decoded.width, height: decoded.height };

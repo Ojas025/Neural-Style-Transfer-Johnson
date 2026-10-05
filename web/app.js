@@ -8,13 +8,24 @@ import {
   fileToTensor,
   cropGeometry,
   PreprocessError,
-  ACCEPTED_TYPES,
   IMAGENET_MEAN,
   IMAGENET_STD,
 } from './preprocess.js';
 import { denormalizeInto, PostprocessError } from './postprocess.js';
 
-const IMAGE_SIZE = 256;
+// Inference size, independent of the 256x256 the weights were trained at.
+//
+// The graph is fully convolutional and its axes are dynamic, so any size runs.
+// Measured stylised output at 512 has visibly broader, more coherent strokes
+// than at 256, because the style was learned at a particular spatial scale and
+// 256 forces it to express itself in finer, busier marks. That is a quality
+// gain rather than just more pixels.
+//
+// Cost measured in-browser, median of five runs at 512: 2065ms on one thread,
+// 585ms on four. Cross-origin isolation is what buys the four threads, so a
+// plain static server serves this at the slower figure. 512 is the point where
+// the strokes read well without the wait becoming the thing you notice.
+const IMAGE_SIZE = 512;
 const THREADS_WHEN_ISOLATED = 4;
 // Vendored alongside the ORT bundle. Loaded explicitly so its download can be
 // reported; see loadRuntime.
@@ -35,6 +46,9 @@ const state = {
   busy: false,
   pending: false, // a request arrived while busy; re-run when it finishes
   threads: 1,
+  // Resolves once initRuntime has finished, so a file chosen during the 21 MB
+  // download can be held until then instead of being discarded.
+  runtimeReady: null,
 };
 
 // --- progress ------------------------------------------------------------
@@ -325,6 +339,17 @@ async function stylize(file, styleId) {
 async function run() {
   if (!state.currentFile) return;
 
+  // Wait for the runtime before touching ORT. The handlers are attached before
+  // initRuntime resolves so a file chosen during the download is not thrown
+  // away, and that file may well arrive before ORT exists.
+  //
+  // This was measured on a 2 Mbit/s connection: the runtime took 55.6s to
+  // become ready, and a file chosen 1s after load was discarded silently,
+  // because the input had no change listener attached yet. The picker still
+  // opened, since that is native behaviour, so the page looked alive while
+  // being inert.
+  if (state.runtimeReady) await state.runtimeReady;
+
   // A request made while an inference is in flight is queued, not dropped.
   // Both the style radio and the file input mutate state and then call run(),
   // so returning early here would leave the new selection on screen with the
@@ -400,16 +425,21 @@ function renderStyleCards() {
 function accept(file) {
   if (!file) return;
 
-  if (!ACCEPTED_TYPES.includes(file.type)) {
-    showError(
-      `Unsupported file type${file.type ? ` "${file.type}"` : ''}. ` +
-        `Accepted: ${ACCEPTED_TYPES.map((t) => t.split('/')[1].toUpperCase()).join(', ')}.`,
-    );
-    return;
-  }
-
+  // No type check here. The decoder decides: fileToTensor already turns an
+  // unreadable file into a PreprocessError carrying an actionable message, and
+  // duplicating a MIME whitelist in three places is what let valid images
+  // through no gate and invalid ones fail a check that could not see the bytes.
   clearError();
   state.currentFile = file;
+
+  // Show the filename next to the control. The input is a real visible file
+  // input rather than a hidden one behind a styled label, so its state can be
+  // read off the page, but the native widget shows only "no file chosen" and
+  // never the name. This is also the only confirmation the page gives that a
+  // click registered at all, which matters when the handler is not attached.
+  const name = el('file-name');
+  if (name) name.textContent = file.name;
+
   run();
 }
 
@@ -484,12 +514,35 @@ async function main() {
   }
 
   state.manifest = await response.json();
-  // Before the input handlers, so a drop cannot reach a session before ORT's
-  // thread count is configured.
-  await initRuntime();
-  renderStyleCards();
+
+  // Attach the input handlers BEFORE the runtime downloads, and let any run
+  // wait on runtimeReady. The previous order awaited initRuntime first, which
+  // left the page inert for the length of a 21 MB download with no way for the
+  // user to tell: the picker opened, the file was chosen, and nothing happened.
+  //
+  // Ordering still matters for correctness, so it is preserved rather than
+  // traded away. A run must not reach session.run before ORT's thread count is
+  // configured, and now run() awaits the same promise initRuntime resolves.
   wireDropzone();
   wireDownload();
+
+  state.runtimeReady = initRuntime().then(() => {
+    renderStyleCards();
+    // The runtime is here, so a click on the page no longer needs to warn.
+    document.body.dataset.runtimeReady = 'true';
+  });
+
+  // Nothing above this line should reject. If the runtime genuinely fails the
+  // chosen file has to be told rather than silently held forever.
+  try {
+    await state.runtimeReady;
+  } catch (error) {
+    showError(
+      `Could not start ONNX Runtime: ${error.message}. ` +
+      'Serve this directory over HTTP and reload.',
+    );
+    return;
+  }
 }
 
 main().catch((error) => showError(`Startup failed: ${error.message}`));

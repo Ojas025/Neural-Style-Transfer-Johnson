@@ -112,6 +112,10 @@ def test_exported_constants_match_python() -> None:
 
     Imports the Python values rather than hardcoding them, so changing
     src/utils/image.py fails here instead of silently diverging.
+
+    This used to assert an ACCEPTED_TYPES list as well. That list was removed
+    because it rejected images the browser decodes fine; see
+    tests/test_accepted_input_js.py.
     """
     assert os.path.isfile(PREPROCESS)
 
@@ -125,7 +129,6 @@ def test_exported_constants_match_python() -> None:
         console.log(JSON.stringify({{
           mean: m.IMAGENET_MEAN,
           std: m.IMAGENET_STD,
-          types: m.ACCEPTED_TYPES,
         }}));
     """)
     result = subprocess.run(
@@ -138,4 +141,3 @@ def test_exported_constants_match_python() -> None:
 
     assert payload["mean"] == list(IMAGENET_MEAN)
     assert payload["std"] == list(IMAGENET_STD)
-    assert payload["types"] == ["image/jpeg", "image/png", "image/webp"]
