@@ -1,260 +1,125 @@
-# Neural Style Transfer (Johnson et al.)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="readme-assets/hero-dark.webp">
+    <img src="readme-assets/hero.webp" alt="Neural Style Transfer: train once per style and paint any photo in one pass" width="880">
+  </picture>
+</p>
 
-A PyTorch implementation of **Fast Neural Style Transfer**, from
-[Perceptual Losses for Real-Time Style Transfer and Super-Resolution](https://arxiv.org/abs/1603.08155)
-(Johnson, Alahi, Fei-Fei, ECCV 2016).
+# Neural Style Transfer
 
-The project trains a feed-forward convolutional network once per style, then
-applies that style to any image in a **single forward pass**, with no
-per-image optimization loop. The trained network is 1.68M parameters.
+Turn a photograph into a painting with a feed-forward neural network. This project implements the approach in [*Perceptual Losses for Real-Time Style Transfer and Super-Resolution*](https://arxiv.org/abs/1603.08155) by Johnson, Alahi, and Fei-Fei (ECCV 2016). Each style has its own trained model; a new image takes one forward pass rather than an optimization loop.
 
-![Starry Night style applied to a photographic portrait](examples/starry_night/epoch1_batch20500.jpg)
+<p>
+  <a href="web/"><img src="readme-assets/badge-browser.webp" alt="Browser demo with ONNX Runtime Web" width="190"></a>
+  <a href="src/style.py"><img src="readme-assets/badge-python.webp" alt="Python inference with PyTorch" width="190"></a>
+  <a href="web/manifest.json"><img src="readme-assets/badge-styles.webp" alt="Two included style models" width="190"></a>
+</p>
 
----
+**[Watch demo](#live-browser-demo)** · **[Try it](#try-it-in-your-browser)** · **[See results](#see-the-results)** · **[Run with Python](#run-with-python)** · **[How it works](#how-it-works)**
 
-## Results
+<a name="live-browser-demo"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> Live browser demo
 
-Both rows use the same content image.
+<p align="center">
+  <img src="readme-assets/demo.gif" alt="Real browser workflow: choose the included lion photo, render it with the Starry Night model, compare input and output, then download the PNG" width="940">
+</p>
 
-**Starry Night**
+The recording shows the included lion photo processed by the browser demo and saved as `stylized-starry_night.png`.
 
-| Content | Style | Output |
-|---|---|---|
-| ![content](examples/style_lion.jpg) | ![style](examples/starry_night/starry_night.jpg) | ![output](examples/starry_night/epoch1_batch20500.jpg) |
+<a name="see-the-results"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> See the results
 
-**Hokusai (The Great Wave)**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="readme-assets/demo-dark.webp">
+    <img src="readme-assets/demo.webp" alt="The same lion photo transformed by the Starry Night and Great Wave style models, alongside each style reference" width="880">
+  </picture>
+</p>
 
-| Content | Style | Output |
-|---|---|---|
-| ![content](examples/style_lion.jpg) | ![style](examples/wave_crop/wave_crop.jpg) | ![output](examples/wave_crop/epoch1_batch0.jpg) |
+These are saved outputs from the repository's example images. The Great Wave image comes from an early checkpoint (`epoch1_batch0`); the Starry Night image comes from a later checkpoint (`epoch1_batch20500`). Output quality differs accordingly. [View the original input](examples/style_lion.jpg), [Starry Night result](examples/starry_night/epoch1_batch20500.jpg), or [Great Wave result](examples/wave_crop/epoch1_batch0.jpg) at full size.
 
-The Great Wave output is an early checkpoint (`epoch1_batch0`) and is visibly
-undertrained relative to the Starry Night result (`epoch1_batch20500`). Both are
-included as-is rather than cherry-picked.
+<a name="try-it-in-your-browser"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> Try it in your browser
 
----
+The included [web demo](web/) runs inference locally with ONNX Runtime Web. Your photo stays in your browser. No Python packages or server-side inference are needed.
 
-## Demo
-
-Runs entirely in the browser via ONNX Runtime Web. No backend and no upload:
-the model is fetched and inference happens on your own machine.
-
-Source lives in [`web/`](./web). To run it locally:
+From the repository root:
 
 ```bash
 python scripts/serve.py
 ```
 
-Use this rather than `python -m http.server`. The stdlib server sends
-`Last-Modified` with no `Cache-Control`, which lets the browser assign a
-heuristic freshness window of roughly 10% of the file's age (RFC 9111 §4.2.2).
-That window widens as the file ages, so stylesheet edits appear to stop
-applying after a while. This server sends `Cache-Control: no-cache`, which
-keeps responses cached but forces revalidation, so edits always show and
-unchanged files still return `304`.
+Open **http://localhost:8080**, choose or drop a photo, select **Starry Night** or **Hokusai (The Great Wave)**, then download the result as a PNG. The page shows the center-cropped input, 512 × 512 output, inference time, thread count, and downloaded bytes.
 
-Cross-origin isolation enables multi-threaded inference, roughly 170 ms instead
-of 540 ms at 256x256. `localhost` is a secure context but `python -m http.server`
-does not send the required headers, so you will see single-threaded numbers
-locally. Deployed on a host that honours [`web/_headers`](./web/_headers), such as
-Cloudflare Pages, the page becomes cross-origin isolated and uses four threads.
-The metrics row reports the thread count actually in use.
+The first run fetches approximately 14 MB of browser runtime and 6.7 MB for each style selected; later loads can reuse cached files. The local server revalidates cached resources when the page reloads. Hosting with the headers in [`web/_headers`](web/_headers) enables cross-origin isolation and multithreaded inference on compatible platforms.
 
----
+<a name="run-with-python"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> Run with Python
 
-## Why this approach
-
-Classic style transfer (Gatys et al.) optimizes a single image against
-content and style losses by gradient descent, taking minutes per image and
-producing a different result each time. Johnson et al. replace that
-per-image search with a network trained offline on many images, so inference
-is one forward pass and is deterministic.
-
-The style is baked into the weights, which means **one model per style**.
-
-Measured on this repo, batch size 1, warm cache:
-
-| Hardware | 256px | 512px |
-|---|---|---|
-| CPU (this machine) | 246 ms (4.1 FPS) | 1037 ms (1.0 FPS) |
-| RTX 3050 (this machine) | 10.5 ms (95 FPS) | 37.8 ms (27 FPS) |
-
-The paper reports 70 ms/frame at 512px on a GTX Titan X. Those are their
-numbers on their hardware, not a measurement of this repository.
-
----
-
-## How it works
-
-Training optimizes a single network against three losses computed from a
-**frozen** VGG16. The network is never given labels or told what a style is.
-It is only ever shown pairs of images and asked to match feature statistics.
-
-| Loss | What it compares | Why it exists |
-|---|---|---|
-| **Content** | VGG `relu2_2` activations of output vs. input | Keeps the subject recognizable |
-| **Style** | Gram matrices at `relu1_2`, `relu2_2`, `relu3_3`, `relu4_3` | Gram matrices capture the correlation between feature channels, meaning texture, independent of where it appears |
-| **Total variation** | Adjacent pixels in the output | Penalizes high-frequency noise, which otherwise reads as texture |
-
-Style layers are weighted `[0.5, 1.0, 2.0, 4.0]`, so deeper layers contribute
-more, following the paper.
-
-### Architecture
-
-`TransformerNet`, 1.68M parameters:
-
-```
-input  3 x 256 x 256
-conv 9x9, 32ch + instance norm + ReLU      ->  32 x 256 x 256
-conv 3x3 stride 2, 64ch + IN + ReLU         ->  64 x 128 x 128
-conv 3x3 stride 2, 128ch + IN + ReLU        -> 128 x  64 x  64
-5 x residual block (128ch)                  -> 128 x  64 x  64
-upsample x2, conv 3x3, 64ch + IN + ReLU     ->  64 x 128 x 128
-upsample x2, conv 3x3, 32ch + IN + ReLU     ->  32 x 256 x 256
-conv 9x9, 3ch                              ->   3 x 256 x 256
-```
-
-The network is **fully convolutional**. Verified: inputs of 224x224, 256x256,
-384x512, and 600x400 all return same-sized output, so inference is not tied to
-the training resolution.
-
-### Paper to code
-
-| Paper element | Implementation |
-|---|---|
-| Transformation network | `src/models/definitions/transformer_net.py` |
-| Loss network (frozen VGG16) | `src/models/definitions/perceptual_loss_network.py` |
-| Content / style / TV losses | `src/utils/losses.py` |
-| Gram matrix | `src/utils/utils.py` |
-| Dataset and loader | `src/utils/data.py` |
-| Training loop | `src/train.py` |
-| Inference | `src/style.py` |
-
-### Deliberate deviations
-
-Choices that differ from the paper or its common PyTorch reference
-implementations. Each is a decision, not an oversight.
-
-- **No `tanh` on the output.** The paper describes a scaled `tanh` bounding
-  the output range. These trained weights emit ImageNet-normalized values,
-  measured range **-3.9 to 3.4**, so `tanh` would clamp real output and
-  visibly degrade both styles. It is left disabled.
-- **Upsampling, not transposed convolution.** The paper describes
-  fractionally-strided convolution; the PyTorch reference implementation uses
-  bilinear upsampling followed by a convolution, which avoids checkerboard
-  artifacts. This project follows the reference.
-- **Instance normalization.** The original work used batch normalization.
-  Instance norm is the known improvement for style transfer, and critically it
-  is batch-independent. Verified: a sample's output is unchanged by batch
-  size. Batch norm would corrupt inference at batch size 1.
-- **Padding.** Standard zero padding. The PyTorch reference uses reflection
-  padding to reduce border artifacts; this project does not, so some border
-  artifacts are expected.
-
----
-
-## Usage
-
-### Inference
-
-Content images are read from `src/data/content-images/`, output is written to
-`src/data/output/`. Both are gitignored.
+Install dependencies from the repository root. For GPU acceleration, choose a PyTorch build compatible with your system from the [PyTorch installation guide](https://pytorch.org/get-started/locally/).
 
 ```bash
+python -m pip install -r requirements.txt
+mkdir -p src/data/content-images
+cp examples/style_lion.jpg src/data/content-images/lion.jpg
 python -m src.style \
   --model_name starry_night.pth \
-  --content_image your_image.jpg \
-  --output_image result.jpg
+  --content_image lion.jpg \
+  --output_image lion-starry.png
 ```
 
-Available models: `starry_night.pth`, `wave_crop.pth`.
+Find the result at `src/data/output/lion-starry.png`. Replace `lion.jpg` with your own image, or use `wave_crop.pth` for the other included style. Input images are resized and center-cropped to 256 × 256 for this CLI. Use `--output_path` to choose another output directory.
 
-| Argument | Default | Meaning |
-|---|---|---|
-| `--model_name` | `style_model.pth` | Weights file in `src/models/pretrained/` |
-| `--content_image` | required | Filename inside `src/data/content-images/` |
-| `--output_path` | `./src/data/output` | Output directory |
-| `--output_image` | required | Output filename |
+<a name="how-it-works"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> How it works
 
-The default `--model_name` does not exist in this repository, so pass a real
-filename.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="readme-assets/flow-dark.webp">
+    <img src="readme-assets/flow.webp" alt="Content images and a style reference train style-specific weights; each new photo then needs one network pass" width="880">
+  </picture>
+</p>
 
-### Training
+Training uses a frozen VGG16 network to measure three kinds of error. Only the transformation network's weights are updated.
 
-Training expects MS-COCO `train2014` images at `src/data/mscoco/train2014/`
-and a style image at `src/data/style-images/`. Neither is committed, since COCO
-is roughly 13 GB.
+| Loss | Comparison | Purpose |
+| --- | --- | --- |
+| Content | Output and input features at VGG `relu2_2` | Preserve the subject and structure |
+| Style | Feature Gram matrices at `relu1_2`, `relu2_2`, `relu3_3`, `relu4_3` | Match texture and feature correlations |
+| Total variation | Neighboring output pixels | Reduce high-frequency noise |
+
+The 1.68M-parameter [`TransformerNet`](src/models/definitions/transformer_net.py) uses three input convolutions, five residual blocks, two bilinear upsampling stages, and a final convolution. It is fully convolutional, so its output has the same dimensions as its input. The browser demo runs at 512 × 512; the CLI uses 256 × 256.
+
+The style is stored in the weights. Adding a new style requires training a new model. During inference, VGG16 and the training losses are no longer involved.
+
+### Train a style
+
+Place MS-COCO `train2014` images in `src/data/mscoco/train2014/`, a style image in `src/data/style-images/`, and a preview photo at `src/data/content-images/lion.jpg`. You can use the included `examples/style_lion.jpg` for that preview. Then run:
 
 ```bash
-python -m src.train --style_image starry_night.jpg --num_epochs 2
+python -m src.train --style_image my_style.jpg --num_epochs 2
 ```
 
-| Argument | Default | Meaning |
-|---|---|---|
-| `--style_image` | `starry_night.jpg` | Style image filename in `src/data/style-images/` |
-| `--content_weight` | `1.0` | Content loss weight |
-| `--style_weight` | `4e5` | Style loss weight |
-| `--total_variation_weight` | `1e-6` | Total variation weight |
-| `--num_epochs` | `2` | Passes over the dataset |
-| `--subset_size` | full dataset | Limit number of training images |
-| `--learning_rate` | `1e-3` | Adam learning rate |
+The command saves `src/models/pretrained/my_style.pth`. Training uses batches of four 256 × 256 images. `--subset_size` limits the training set for a shorter experiment; `--content_weight`, `--style_weight`, and `--total_variation_weight` adjust the loss mix. See [`src/train.py`](src/train.py) for defaults.
 
-Batch size (4) and image size (256) are fixed in `src/train.py`, matching the
-paper. Trained weights are written to `src/models/pretrained/`, which is the
-same directory inference reads from.
+### Implementation notes
 
-Interrupt with `Ctrl-C` to save a checkpoint from the current state.
+- **One model per style:** the browser offers the two included ONNX models; Python uses the corresponding `.pth` weights.
+- **Output activation:** the final layer has no `tanh`, matching the range of the included trained weights.
+- **Upsampling:** bilinear upsampling followed by convolution replaces transposed convolution.
+- **Normalization and padding:** instance normalization is used throughout the network, with zero padding at convolution borders. Border artifacts may appear.
+- **Image framing:** browser and CLI inputs are center-cropped to a square. Content near the edges of a wide photo can be lost.
 
-### Requirements
+<a name="project-map"></a>
+## <img src="readme-assets/mark.svg" alt="Orange and yellow section marker" width="24"> Project map
 
-Python 3.13. Verified against torch 2.6.0+cu124, torchvision 0.21.0, numpy
-1.26.4, Pillow 12.3.0 on an RTX 3050.
+| Path | Purpose |
+| --- | --- |
+| [`web/`](web/) | Browser demo, ONNX models, and runtime assets |
+| [`src/style.py`](src/style.py) | Python inference entry point |
+| [`src/train.py`](src/train.py) | Training entry point |
+| [`src/models/definitions/`](src/models/definitions/) | Transformation network and VGG16 feature extractor |
+| [`src/utils/`](src/utils/) | Image processing, losses, and data loading |
+| [`examples/`](examples/) | Input, style references, and saved results |
 
-```bash
-pip install torch torchvision numpy Pillow
-```
-
-For CUDA, install torch from the [PyTorch index](https://pytorch.org/get-started/locally/)
-matching your driver.
-
----
-
-## Project structure
-
-```
-Neural-Style-Transfer-Johnson/
-├── src/
-│   ├── style.py                              # inference entrypoint
-│   ├── train.py                              # training entrypoint
-│   ├── models/
-│   │   ├── definitions/
-│   │   │   ├── transformer_net.py            # TransformerNet
-│   │   │   └── perceptual_loss_network.py    # frozen VGG16 features
-│   │   └── pretrained/                       # trained weights
-│   └── utils/
-│       ├── image.py                          # preprocessing, encoding
-│       ├── data.py                           # dataset, sampler
-│       ├── losses.py                         # content, style, TV
-│       └── utils.py                          # gram matrix
-├── examples/                                 # style images + sample outputs
-├── requirements.txt
-└── README.md
-```
-
-Both entrypoints run as modules (`python -m src.style`) from the repository
-root. Paths are derived from the file location, not the working directory.
-
----
-
-## Roadmap
-
-Planned upgrades to the model and the demo.
-
-- Style-conditioned inference, so one network covers multiple styles instead of one model per style
-- Larger transformation networks, benchmarked against the current 1.68M model
-- Higher-resolution training and inference, beyond the current fixed 256px
-- Aspect-ratio preserving preprocessing, replacing the square center crop
-- Alternative loss configurations, including a wider set of style layers and content weights
-- ONNX export with in-browser inference via WebGPU, removing the need for a backend
-- A demo page with upload, style selection, and live latency readout
-- Webcam and video stylization with temporal consistency
+Based on Johnson, Alahi, and Fei-Fei, [*Perceptual Losses for Real-Time Style Transfer and Super-Resolution*](https://arxiv.org/abs/1603.08155).
